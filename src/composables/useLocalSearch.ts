@@ -42,6 +42,25 @@ export function tokenizeSearchText(text: string): string[] {
   )
 }
 
+// One index per locale for the whole page, shared by every caller: the search button starts loading it
+// when the pointer comes near, and the dialog then finds it ready.
+const indexCache = new Map<string, Promise<MiniSearch | null>>()
+
+/** Load (once) the MiniSearch index of a locale. Module level so the search button can start it early. */
+export function loadIndex(locale: string, userOpts: Partial<MiniSearchOptions<any>> = {}): Promise<MiniSearch | null> {
+  let p = indexCache.get(locale)
+  if (!p) {
+    const indexes = localSearchIndex as Record<string, () => Promise<{ default: string }>>
+    const loader = indexes?.[locale] ?? indexes?.['root']
+    p = loader
+      ? loader().then((mod) => MiniSearch.loadJSON(mod.default, { ...DEFAULT_OPTIONS, ...userOpts }))
+      : Promise.resolve(null)
+    p.catch(() => indexCache.delete(locale))
+    indexCache.set(locale, p)
+  }
+  return p
+}
+
 export function useLocalSearch() {
   const { site, localeIndex, theme } = useData()
 
@@ -51,18 +70,13 @@ export function useLocalSearch() {
   const indexRef = ref<MiniSearch | null>(null)
   const loading = ref(false)
 
+  const userOpts = () => (theme.value as any).search?.options?.miniSearch?.options ?? {}
+
   async function ensureIndex() {
     if (!enabled.value || indexRef.value) return
-    const indexes = localSearchIndex as Record<string, () => Promise<{ default: string }>>
-    if (!indexes) return
-    const locale = localeIndex.value ?? 'root'
-    const loader = indexes[locale] ?? indexes['root']
-    if (!loader) return
     loading.value = true
     try {
-      const mod = await loader()
-      const userOpts = (theme.value as any).search?.options?.miniSearch?.options ?? {}
-      indexRef.value = MiniSearch.loadJSON(mod.default, { ...DEFAULT_OPTIONS, ...userOpts })
+      indexRef.value = await loadIndex(localeIndex.value ?? 'root', userOpts())
     } finally {
       loading.value = false
     }
