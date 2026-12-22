@@ -16,7 +16,30 @@ export interface SearchResult {
 
 const DEFAULT_OPTIONS: MiniSearchOptions<any> = {
   fields: ['title', 'titles', 'text'],
-  storeFields: ['title', 'titles']
+  storeFields: ['title', 'titles'],
+  tokenize: tokenizeSearchText
+}
+
+// The same tokenizer VitePress uses to build the local search index (2.0 alpha): split on spaces and
+// punctuation, then segment runs of Chinese / Japanese, which have no spaces between words. Without it a
+// query like 「キャッシュの構成」 is one term that matches nothing in the index.
+const SPACE_OR_PUNCTUATION_RE = /[\n\r\p{Z}\p{P}]+/u
+const UNSPACED_RUN_RE = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}]+|[^\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}]+/gu
+const UNSPACED_START_RE = /^[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}]/u
+let segmenter: any
+export function tokenizeSearchText(text: string): string[] {
+  const terms = text.split(SPACE_OR_PUNCTUATION_RE)
+  const Segmenter = (Intl as any).Segmenter
+  if (typeof Segmenter !== 'function') return terms
+  segmenter ??= new Segmenter(undefined, { granularity: 'word' })
+  return terms.flatMap(
+    (term) =>
+      term
+        .match(UNSPACED_RUN_RE)
+        ?.flatMap((run) =>
+          UNSPACED_START_RE.test(run) ? Array.from(segmenter.segment(run), (part: any) => part.segment as string) : run
+        ) ?? term
+  )
 }
 
 export function useLocalSearch() {
@@ -53,7 +76,7 @@ export function useLocalSearch() {
   function search(query: string, limit = 20): SearchResult[] {
     if (!indexRef.value || !query.trim()) return []
     const userSearchOpts = (theme.value as any).search?.options?.miniSearch?.searchOptions ?? {}
-    const raw = indexRef.value.search(query, { prefix: true, fuzzy: 0.2, boost: { title: 4, titles: 2 }, ...userSearchOpts })
+    const raw = indexRef.value.search(query, { prefix: true, fuzzy: 0.2, boost: { title: 4, titles: 2 }, combineWith: 'AND', ...userSearchOpts })
     const base = site.value.base ?? '/'
     return raw.slice(0, limit).map((r: any) => ({
       id: r.id,

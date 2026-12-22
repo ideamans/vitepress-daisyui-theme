@@ -8,17 +8,20 @@ const emit = defineEmits<{ (e: 'close'): void }>()
 
 const { theme } = useData<ThemeConfig>()
 const router = useRouter()
-const { ensureIndex, search } = useLocalSearch()
+const { ensureIndex, search, loading } = useLocalSearch()
 
 const q = ref('')
 const results = ref<SearchResult[]>([])
 const active = ref(0)
 const inputRef = ref<HTMLInputElement | null>(null)
 
+// Focus at once so typing is never lost while the index (it can be several hundred KB) is still
+// loading, then search again for whatever was typed in the meantime.
 onMounted(async () => {
-  await ensureIndex()
   await nextTick()
   inputRef.value?.focus()
+  await ensureIndex()
+  results.value = search(q.value, 20)
 })
 
 watch(q, (value) => {
@@ -109,6 +112,9 @@ function breadcrumb(r: SearchResult): string {
             </a>
           </li>
         </ul>
+        <div v-else-if="q && loading" class="p-8 flex justify-center">
+          <span class="loading loading-dots loading-md text-base-content/50" />
+        </div>
         <div v-else-if="q" class="p-8 text-center text-base-content/60">
           {{ noResultsText }} <span class="font-medium">"{{ q }}"</span>
         </div>
