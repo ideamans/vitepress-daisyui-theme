@@ -105,7 +105,9 @@ const mobileOpen = ref(false)
 <template>
   <header class="sticky top-0 z-30 bg-base-100/80 backdrop-blur border-b border-base-300">
     <div class="navbar max-w-[88rem] mx-auto px-4 md:px-6 lg:px-8 min-h-16">
-      <div class="navbar-start gap-2">
+      <!-- navbar-start / navbar-end are 50% wide each in daisyUI; a long nav ran under navbar-end and its
+           links could not be clicked. Let the start side take the room and the end side only what it needs. -->
+      <div class="navbar-start w-auto flex-1 min-w-0 gap-2">
         <button
           class="btn btn-ghost btn-sm btn-square md:hidden"
           aria-label="Toggle menu"
@@ -124,7 +126,7 @@ const mobileOpen = ref(false)
           <img v-if="logo" :src="resolve(logo.src)" :alt="logo.alt" class="h-7 w-auto" />
           <span v-if="siteTitle">{{ siteTitle }}</span>
         </a>
-        <nav class="hidden md:flex items-center gap-1 ml-4">
+        <nav class="hidden md:flex flex-wrap items-center gap-1 ml-4 min-w-0">
           <template v-for="(item, i) in nav" :key="i">
             <component
               v-if="isComponent(item)"
@@ -169,7 +171,7 @@ const mobileOpen = ref(false)
         </nav>
       </div>
 
-      <div class="navbar-end gap-1">
+      <div class="navbar-end w-auto flex-none gap-1">
         <SearchButton />
         <LangSwitch />
         <SocialLinks />
